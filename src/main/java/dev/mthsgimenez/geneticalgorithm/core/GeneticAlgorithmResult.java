@@ -3,6 +3,8 @@ package dev.mthsgimenez.geneticalgorithm.core;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
+import java.util.List;
+
 @Getter
 @AllArgsConstructor
 public class GeneticAlgorithmResult {
@@ -13,4 +15,5 @@ public class GeneticAlgorithmResult {
     private final double averageFitness;
     private final int generations;
     private final int populationSize;
+    private final List<GenerationSnapshot> generationSnapshots;
 }

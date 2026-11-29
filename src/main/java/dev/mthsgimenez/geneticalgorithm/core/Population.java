@@ -25,6 +25,32 @@ public class Population {
                 .orElseThrow(() -> new IllegalStateException("Population is empty"));
     }
 
+    public Individual getWorstIndividual() {
+        return individuals.stream()
+                .min(Comparator.comparingDouble(Individual::getFitness))
+                .orElseThrow(() -> new IllegalStateException("Population is empty"));
+    }
+
+    public Individual getAverageIndividual() {
+        double averageDistance = getAverageDistance();
+        return individuals.stream()
+                .min(Comparator.comparingDouble((Individual individual) -> Math.abs(individual.calculateDistance() - averageDistance))
+                        .thenComparingDouble(Individual::calculateDistance)
+                        .thenComparingDouble(Individual::getFitness))
+                .orElseThrow(() -> new IllegalStateException("Population is empty"));
+    }
+
+    public GenerationSnapshot snapshot(int generation) {
+        return new GenerationSnapshot(
+                generation,
+                getBestIndividual().copy(),
+                getWorstIndividual().copy(),
+                getAverageIndividual().copy(),
+                getAverageDistance(),
+                getAverageFitness()
+        );
+    }
+
     public double getAverageDistance() {
         return individuals.stream()
                 .mapToDouble(Individual::calculateDistance)

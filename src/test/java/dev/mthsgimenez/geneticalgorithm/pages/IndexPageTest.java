@@ -98,7 +98,7 @@ class IndexPageTest {
         Location depot = new Location("CD", 0.0, 0.0);
         Location stop = new Location("P1", 1.0, 1.0);
         Individual best = new Individual(depot, List.of(stop));
-        GeneticAlgorithmResult algorithmResult = new GeneticAlgorithmResult(best, 2.0, 3.0, 0.5, 10, 50);
+        GeneticAlgorithmResult algorithmResult = new GeneticAlgorithmResult(best, 2.0, 3.0, 0.5, 10, 50, List.of());
         return new LogisticsOptimizationResult(
                 parameters,
                 depot,

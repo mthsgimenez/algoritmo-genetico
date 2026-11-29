@@ -2,8 +2,11 @@ package dev.mthsgimenez.geneticalgorithm.core;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 
 public class GeneticAlgorithm {
 
@@ -105,10 +108,18 @@ public class GeneticAlgorithm {
     public GeneticAlgorithmResult run(double mutationRate, int generations, int populationSize, LogisticsProblem problem, int tournamentSize) {
         validateInputs(mutationRate, generations, populationSize, problem, tournamentSize);
 
+        int completedGenerations = Math.max(generations, 0);
+        Set<Integer> targetGenerations = new LinkedHashSet<>();
+        if (completedGenerations > 0) {
+            targetGenerations.add(1);
+            targetGenerations.add(Math.max(1, completedGenerations / 2));
+            targetGenerations.add(completedGenerations);
+        }
+        List<GenerationSnapshot> snapshots = new ArrayList<>();
+
         Population population = generatePopulation(problem, populationSize);
         Individual bestOfAll = population.getBestIndividual().copy();
 
-        int completedGenerations = Math.max(generations, 0);
         for (int generation = 0; generation < completedGenerations; generation++) {
             Individual best = population.getBestIndividual();
             if (best.getFitness() > bestOfAll.getFitness()) {
@@ -127,6 +138,11 @@ public class GeneticAlgorithm {
             }
 
             population = newPopulation;
+
+            int generationNumber = generation + 1;
+            if (targetGenerations.contains(generationNumber)) {
+                snapshots.add(population.snapshot(generationNumber));
+            }
         }
 
         Individual finalBest = population.getBestIndividual();
@@ -134,13 +150,16 @@ public class GeneticAlgorithm {
             bestOfAll = finalBest.copy();
         }
 
+        snapshots.sort(Comparator.comparingInt(GenerationSnapshot::getGeneration));
+
         return new GeneticAlgorithmResult(
                 bestOfAll,
                 bestOfAll.calculateDistance(),
                 population.getAverageDistance(),
                 population.getAverageFitness(),
                 completedGenerations,
-                populationSize
+                populationSize,
+                List.copyOf(snapshots)
         );
     }
 

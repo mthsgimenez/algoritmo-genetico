@@ -57,8 +57,39 @@ class GeneticAlgorithmLogisticsTest {
         assertEquals(50, result.getGenerations());
         assertEquals(30, result.getPopulationSize());
 
+        assertNotNull(result.getGenerationSnapshots());
+        assertEquals(List.of(1, 25, 50), result.getGenerationSnapshots().stream().map(GenerationSnapshot::getGeneration).toList());
+        for (GenerationSnapshot snapshot : result.getGenerationSnapshots()) {
+            assertNotNull(snapshot.getBestIndividual());
+            assertNotNull(snapshot.getWorstIndividual());
+            assertNotNull(snapshot.getAverageIndividual());
+            assertEquals(depot, snapshot.getBestIndividual().getDepot());
+            assertEquals(depot, snapshot.getWorstIndividual().getDepot());
+            assertEquals(depot, snapshot.getAverageIndividual().getDepot());
+            assertTrue(snapshot.getBestIndividual().getFitness() >= snapshot.getAverageIndividual().getFitness());
+            assertTrue(snapshot.getAverageIndividual().getFitness() >= snapshot.getWorstIndividual().getFitness());
+        }
+
         List<Location> fullRoute = best.getFullRoute();
         assertEquals(depot, fullRoute.getFirst());
         assertEquals(depot, fullRoute.getLast());
+    }
+
+    @Test
+    void generationSnapshotsFollowIterationSemanticsAndDeduplicate() {
+        Location depot = new Location("CD", 0.0, 0.0);
+        LogisticsProblem problem = new LogisticsProblem(depot, List.of(
+                new Location("P1", 1.0, 0.0),
+                new Location("P2", 2.0, 0.0),
+                new Location("P3", 3.0, 0.0)
+        ));
+
+        GeneticAlgorithmResult zero = new GeneticAlgorithm(new Random(1)).run(0.1, 0, 10, problem, 3);
+        GeneticAlgorithmResult one = new GeneticAlgorithm(new Random(1)).run(0.1, 1, 10, problem, 3);
+        GeneticAlgorithmResult two = new GeneticAlgorithm(new Random(1)).run(0.1, 2, 10, problem, 3);
+
+        assertTrue(zero.getGenerationSnapshots().isEmpty());
+        assertEquals(List.of(1), one.getGenerationSnapshots().stream().map(GenerationSnapshot::getGeneration).toList());
+        assertEquals(List.of(1, 2), two.getGenerationSnapshots().stream().map(GenerationSnapshot::getGeneration).toList());
     }
 }
