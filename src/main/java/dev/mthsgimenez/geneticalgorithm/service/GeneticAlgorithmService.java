@@ -22,6 +22,13 @@ public class GeneticAlgorithmService {
         this.objectMapper = objectMapper;
     }
 
+    public String toRouteJson(List<Location> route) {
+        List<LocationInput> inputs = route == null ? List.of() : route.stream()
+                .map(location -> new LocationInput(location.getId(), location.getX(), location.getY()))
+                .toList();
+        return objectMapper.writeValueAsString(inputs);
+    }
+
     public LogisticsOptimizationResult optimize(GeneticAlgorithmParameters parameters) {
         validate(parameters);
 

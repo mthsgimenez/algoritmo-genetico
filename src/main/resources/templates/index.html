@@ -56,13 +56,6 @@
     <p th:if="${error}" th:text="${error}"></p>
 
     <div th:if="${solution != null}">
-        <h2>Resumo</h2>
-        <p>Melhor distância: <span th:text="${#numbers.formatDecimal(solution.bestDistance, 1, 4)}"></span></p>
-        <p>Distância média: <span th:text="${#numbers.formatDecimal(solution.averageDistance, 1, 4)}"></span></p>
-        <p>Fitness médio: <span th:text="${#numbers.formatDecimal(solution.averageFitness, 1, 6)}"></span></p>
-        <p>Gerações: <span th:text="${solution.generations}"></span></p>
-        <p>População: <span th:text="${solution.populationSize}"></span></p>
-
         <h2>Melhor rota</h2>
         <p>
             <span th:each="location, iter : ${solution.fullRoute}">
@@ -70,38 +63,31 @@
                 <span th:if="${!iter.last}"> -&gt; </span>
             </span>
         </p>
+
+        <h2>Visualização das rotas</h2>
+        <p>Rota exibida: <span id="routeLabel">Melhor rota</span></p>
+        <canvas id="resultPlane" width="500" height="500" style="border:1px solid #000;"></canvas>
+
+        <h2>Resumo</h2>
+        <p>Melhor distância: <span th:text="${#numbers.formatDecimal(solution.bestDistance, 1, 4)}"></span></p>
+        <p>Distância média: <span th:text="${#numbers.formatDecimal(solution.averageDistance, 1, 4)}"></span></p>
+        <p>Fitness médio: <span th:text="${#numbers.formatDecimal(solution.averageFitness, 1, 6)}"></span></p>
+        <p>Gerações: <span th:text="${solution.generations}"></span></p>
+        <p>População: <span th:text="${solution.populationSize}"></span></p>
+
     </div>
 
     <script th:inline="javascript">
         const defaultPoints = /*[[${pointsJson}]]*/ '[]';
-        const canvas = document.getElementById('plane');
-        const ctx = canvas.getContext('2d');
-        const pointsJsonInput = document.getElementById('pointsJson');
-        const selectedPositionEl = document.getElementById('selectedPosition');
-        const selectedPointEl = document.getElementById('selectedPoint');
-        const addPointBtn = document.getElementById('addPointBtn');
-        const removePointBtn = document.getElementById('removePointBtn');
-        const clearPointsBtn = document.getElementById('clearPointsBtn');
-        const form = document.getElementById('algorithmForm');
+        const routeJson = /*[[${routeJson}]]*/ null;
 
         const minCoord = 0;
         const maxCoord = 10;
         const padding = 40;
-        const plotSize = canvas.width - padding * 2;
-        const scale = plotSize / (maxCoord - minCoord);
 
-        let points = [];
-        let selectedCell = null;
-        let selectedPointIndex = null;
-
-        function loadPoints() {
-            try {
-                const parsed = JSON.parse(defaultPoints || '[]');
-                points = Array.isArray(parsed) ? parsed.map((p, i) => normalizePoint(p, i)) : [];
-            } catch (e) {
-                points = [];
-            }
-            syncPoints();
+        function clamp(value) {
+            if (!Number.isFinite(value)) return minCoord;
+            return Math.max(minCoord, Math.min(maxCoord, Math.round(value)));
         }
 
         function normalizePoint(p, index) {
@@ -111,36 +97,137 @@
             return { id, x, y };
         }
 
-        function clamp(value) {
-            if (!Number.isFinite(value)) return minCoord;
-            return Math.max(minCoord, Math.min(maxCoord, Math.round(value)));
+        function createPlane(canvas, options = {}) {
+            const ctx = canvas.getContext('2d');
+            const plotSize = canvas.width - padding * 2;
+            const scale = plotSize / (maxCoord - minCoord);
+
+            function toCanvas(point) {
+                return {
+                    x: padding + (point.x - minCoord) * scale,
+                    y: canvas.height - padding - (point.y - minCoord) * scale
+                };
+            }
+
+            function fromCanvas(canvasX, canvasY) {
+                return {
+                    x: clamp((canvasX - padding) / scale + minCoord),
+                    y: clamp((canvas.height - padding - canvasY) / scale + minCoord)
+                };
+            }
+
+            function drawGrid() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.strokeStyle = '#ccc';
+                ctx.lineWidth = 1;
+
+                for (let i = minCoord; i <= maxCoord; i++) {
+                    const pos = padding + i * scale;
+                    ctx.beginPath();
+                    ctx.moveTo(pos, padding);
+                    ctx.lineTo(pos, canvas.height - padding);
+                    ctx.stroke();
+
+                    ctx.beginPath();
+                    ctx.moveTo(padding, pos);
+                    ctx.lineTo(canvas.width - padding, pos);
+                    ctx.stroke();
+                }
+
+                ctx.strokeStyle = '#000';
+                ctx.beginPath();
+                ctx.moveTo(padding, canvas.height - padding);
+                ctx.lineTo(canvas.width - padding, canvas.height - padding);
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(padding, padding);
+                ctx.lineTo(padding, canvas.height - padding);
+                ctx.stroke();
+
+                ctx.fillStyle = '#000';
+                ctx.font = '12px Arial';
+                for (let i = minCoord; i <= maxCoord; i++) {
+                    const xPos = padding + i * scale;
+                    const yPos = canvas.height - padding - i * scale;
+                    ctx.fillText(String(i), xPos - 3, canvas.height - padding + 15);
+                    ctx.fillText(String(i), padding - 20, yPos + 4);
+                }
+            }
+
+            function drawPoints(points, selectedPointIndex = null, selectedCell = null) {
+                if (selectedCell) {
+                    const c = toCanvas(selectedCell);
+                    ctx.strokeStyle = '#666';
+                    ctx.beginPath();
+                    ctx.arc(c.x, c.y, 7, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+
+                points.forEach((point, index) => {
+                    const c = toCanvas(point);
+                    const selected = index === selectedPointIndex;
+                    ctx.fillStyle = index === 0 ? '#1d4ed8' : '#16a34a';
+                    ctx.beginPath();
+                    ctx.arc(c.x, c.y, selected ? 7 : 5, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    if (selected) {
+                        ctx.strokeStyle = '#dc2626';
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.arc(c.x, c.y, 9, 0, Math.PI * 2);
+                        ctx.stroke();
+                        ctx.lineWidth = 1;
+                    }
+
+                    ctx.fillStyle = '#000';
+                    ctx.fillText(point.id, c.x + 8, c.y - 8);
+                });
+            }
+
+            function drawRoute(route) {
+                if (!route || route.length < 2) return;
+                ctx.strokeStyle = '#dc2626';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                route.forEach((point, index) => {
+                    const c = toCanvas(point);
+                    if (index === 0) ctx.moveTo(c.x, c.y);
+                    else ctx.lineTo(c.x, c.y);
+                });
+                ctx.stroke();
+                ctx.lineWidth = 1;
+            }
+
+            function render(state = {}) {
+                drawGrid();
+                if (options.showRoute && state.route) {
+                    drawRoute(state.route);
+                }
+                drawPoints(state.points || [], state.selectedPointIndex, state.selectedCell);
+            }
+
+            return { render, fromCanvas };
         }
 
-        function toCanvas(point) {
-            return {
-                x: padding + (point.x - minCoord) * scale,
-                y: canvas.height - padding - (point.y - minCoord) * scale
-            };
-        }
+        // Input plane
+        const inputCanvas = document.getElementById('plane');
+        const pointsJsonInput = document.getElementById('pointsJson');
+        const selectedPositionEl = document.getElementById('selectedPosition');
+        const selectedPointEl = document.getElementById('selectedPoint');
+        const addPointBtn = document.getElementById('addPointBtn');
+        const removePointBtn = document.getElementById('removePointBtn');
+        const clearPointsBtn = document.getElementById('clearPointsBtn');
+        const form = document.getElementById('algorithmForm');
+        const inputPlane = createPlane(inputCanvas);
 
-        function fromCanvas(canvasX, canvasY) {
-            const x = clamp((canvasX - padding) / scale + minCoord);
-            const y = clamp((canvas.height - padding - canvasY) / scale + minCoord);
-            return { x, y };
-        }
+        let points = [];
+        let selectedCell = null;
+        let selectedPointIndex = null;
 
         function renamePoints() {
-            points = points.map((p, i) => ({
-                ...p,
-                id: i === 0 ? 'CD' : 'P' + i
-            }));
-        }
-
-        function syncPoints() {
-            renamePoints();
-            pointsJsonInput.value = JSON.stringify(points);
-            updateSelectionLabels();
-            draw();
+            points = points.map((p, i) => ({ ...p, id: i === 0 ? 'CD' : 'P' + i }));
         }
 
         function updateSelectionLabels() {
@@ -153,90 +240,31 @@
             }
         }
 
-        function drawGrid() {
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-            ctx.strokeStyle = '#ccc';
-            ctx.lineWidth = 1;
-
-            for (let i = minCoord; i <= maxCoord; i++) {
-                const pos = padding + i * scale;
-                ctx.beginPath();
-                ctx.moveTo(pos, padding);
-                ctx.lineTo(pos, canvas.height - padding);
-                ctx.stroke();
-
-                ctx.beginPath();
-                ctx.moveTo(padding, pos);
-                ctx.lineTo(canvas.width - padding, pos);
-                ctx.stroke();
-            }
-
-            ctx.strokeStyle = '#000';
-            ctx.beginPath();
-            ctx.moveTo(padding, canvas.height - padding);
-            ctx.lineTo(canvas.width - padding, canvas.height - padding);
-            ctx.stroke();
-
-            ctx.beginPath();
-            ctx.moveTo(padding, padding);
-            ctx.lineTo(padding, canvas.height - padding);
-            ctx.stroke();
-
-            ctx.fillStyle = '#000';
-            ctx.font = '12px Arial';
-            for (let i = minCoord; i <= maxCoord; i++) {
-                const xPos = padding + i * scale;
-                const yPos = canvas.height - padding - i * scale;
-                ctx.fillText(String(i), xPos - 3, canvas.height - padding + 15);
-                ctx.fillText(String(i), padding - 20, yPos + 4);
-            }
+        function syncPoints() {
+            renamePoints();
+            pointsJsonInput.value = JSON.stringify(points);
+            updateSelectionLabels();
+            inputPlane.render({ points, selectedPointIndex, selectedCell });
         }
 
-        function draw() {
-            drawGrid();
-
-            if (selectedCell) {
-                const c = toCanvas(selectedCell);
-                ctx.strokeStyle = '#666';
-                ctx.beginPath();
-                ctx.arc(c.x, c.y, 7, 0, Math.PI * 2);
-                ctx.stroke();
+        function loadPoints() {
+            try {
+                const parsed = JSON.parse(defaultPoints || '[]');
+                points = Array.isArray(parsed) ? parsed.map((p, i) => normalizePoint(p, i)) : [];
+            } catch (e) {
+                points = [];
             }
-
-            points.forEach((point, index) => {
-                const c = toCanvas(point);
-                const selected = index === selectedPointIndex;
-                ctx.fillStyle = index === 0 ? '#1d4ed8' : '#16a34a';
-                ctx.beginPath();
-                ctx.arc(c.x, c.y, selected ? 7 : 5, 0, Math.PI * 2);
-                ctx.fill();
-
-                if (selected) {
-                    ctx.strokeStyle = '#dc2626';
-                    ctx.lineWidth = 2;
-                    ctx.beginPath();
-                    ctx.arc(c.x, c.y, 9, 0, Math.PI * 2);
-                    ctx.stroke();
-                    ctx.lineWidth = 1;
-                }
-
-                ctx.fillStyle = '#000';
-                ctx.fillText(point.id, c.x + 8, c.y - 8);
-            });
+            syncPoints();
         }
 
-        canvas.addEventListener('click', (event) => {
-            const rect = canvas.getBoundingClientRect();
-            const x = event.clientX - rect.left;
-            const y = event.clientY - rect.top;
-            const logical = fromCanvas(x, y);
+        inputCanvas.addEventListener('click', (event) => {
+            const rect = inputCanvas.getBoundingClientRect();
+            const logical = inputPlane.fromCanvas(event.clientX - rect.left, event.clientY - rect.top);
             selectedCell = logical;
-
             const clickedIndex = points.findIndex(p => p.x === logical.x && p.y === logical.y);
             selectedPointIndex = clickedIndex >= 0 ? clickedIndex : null;
-
             updateSelectionLabels();
-            draw();
+            inputPlane.render({ points, selectedPointIndex, selectedCell });
         });
 
         addPointBtn.addEventListener('click', () => {
@@ -244,8 +272,7 @@
                 alert('Clique no plano cartesiano para selecionar uma posição primeiro.');
                 return;
             }
-            const id = points.length === 0 ? 'CD' : 'P' + points.length;
-            points.push({ id, x: selectedCell.x, y: selectedCell.y });
+            points.push({ id: points.length === 0 ? 'CD' : 'P' + points.length, x: selectedCell.x, y: selectedCell.y });
             selectedPointIndex = points.length - 1;
             syncPoints();
         });
@@ -272,6 +299,50 @@
         });
 
         loadPoints();
+
+        // Result plane - designed for easy route swapping later
+        const resultCanvas = document.getElementById('resultPlane');
+        if (resultCanvas) {
+            const resultPlane = createPlane(resultCanvas, { showRoute: true });
+
+            function parseJsonArray(json, fallback = []) {
+                try {
+                    const parsed = JSON.parse(json || '[]');
+                    return Array.isArray(parsed) ? parsed : fallback;
+                } catch (e) {
+                    return fallback;
+                }
+            }
+
+            const resultPoints = parseJsonArray(defaultPoints).map((p, i) => normalizePoint(p, i));
+            const initialRoute = parseJsonArray(routeJson, resultPoints).map((p, i) => ({
+                id: p.id || (i === 0 ? 'CD' : 'P' + i),
+                x: clamp(Number(p.x)),
+                y: clamp(Number(p.y))
+            }));
+
+            let currentRoute = initialRoute;
+
+            function setDisplayedRoute(route, label = 'Rota selecionada') {
+                currentRoute = Array.isArray(route) ? route : [];
+                const labelEl = document.getElementById('routeLabel');
+                if (labelEl) labelEl.textContent = label;
+                // Use route points for rendering so future routes can include arbitrary individuals/generations
+                const uniquePoints = [];
+                const seen = new Set();
+                currentRoute.forEach((p, i) => {
+                    const key = (p.id || '') + '@' + p.x + ',' + p.y + ':' + i;
+                    if (!seen.has(key)) {
+                        seen.add(key);
+                        uniquePoints.push(p);
+                    }
+                });
+                resultPlane.render({ points: resultPoints.length ? resultPoints : uniquePoints, route: currentRoute });
+            }
+
+            window.setDisplayedRoute = setDisplayedRoute;
+            setDisplayedRoute(currentRoute, 'Melhor rota');
+        }
     </script>
 </body>
 </html>

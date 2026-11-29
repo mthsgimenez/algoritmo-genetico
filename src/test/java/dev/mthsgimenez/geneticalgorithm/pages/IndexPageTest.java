@@ -44,6 +44,7 @@ class IndexPageTest {
         GeneticAlgorithmParameters parameters = GeneticAlgorithmParameters.defaults();
         LogisticsOptimizationResult solution = buildSolution(parameters);
         when(service.optimize(parameters)).thenReturn(solution);
+        when(service.toRouteJson(solution.fullRoute())).thenReturn("[{\"id\":\"CD\",\"x\":0.0,\"y\":0.0}]");
 
         ExtendedModelMap model = new ExtendedModelMap();
         BindingResult bindingResult = new BeanPropertyBindingResult(parameters, "parameters");
@@ -54,7 +55,9 @@ class IndexPageTest {
         assertSame(solution, model.get("solution"));
         assertNull(model.get("error"));
         assertEquals(parameters.getPointsJson(), model.get("pointsJson"));
+        assertNotNull(model.get("routeJson"));
         verify(service).optimize(parameters);
+        verify(service).toRouteJson(solution.fullRoute());
     }
 
     @Test
