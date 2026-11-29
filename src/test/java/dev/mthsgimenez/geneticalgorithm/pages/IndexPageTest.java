@@ -32,6 +32,8 @@ class IndexPageTest {
         assertEquals(1000, parameters.getGenerations());
         assertEquals(100, parameters.getPopulationSize());
         assertEquals(3, parameters.getTournamentSize());
+        assertNotNull(parameters.getPointsJson());
+        assertEquals(parameters.getPointsJson(), model.get("pointsJson"));
         verifyNoInteractions(service);
     }
 
@@ -51,6 +53,7 @@ class IndexPageTest {
         assertEquals("index", view);
         assertSame(solution, model.get("solution"));
         assertNull(model.get("error"));
+        assertEquals(parameters.getPointsJson(), model.get("pointsJson"));
         verify(service).optimize(parameters);
     }
 

@@ -5,8 +5,25 @@
     <title>Algoritmo Genético</title>
 </head>
 <body>
-    <h1>Parâmetros do algoritmo</h1>
-    <form th:action="@{/run}" method="post" th:object="${parameters}">
+    <h1>Algoritmo Genético - Logística</h1>
+
+    <h2>Plano cartesiano</h2>
+    <p>Clique no plano para selecionar uma posição. O primeiro ponto adicionado será o CD. Depois, adicione as entregas.</p>
+
+    <canvas id="plane" width="500" height="500" style="border:1px solid #000; cursor: crosshair;"></canvas>
+
+    <p>Posição selecionada: <span id="selectedPosition">Nenhuma</span></p>
+    <p>Ponto selecionado: <span id="selectedPoint">Nenhum</span></p>
+
+    <p>
+        <button type="button" id="addPointBtn">Adicionar ponto</button>
+        <button type="button" id="removePointBtn">Excluir ponto selecionado</button>
+        <button type="button" id="clearPointsBtn">Remover todos os pontos</button>
+    </p>
+
+    <h2>Parâmetros do algoritmo</h2>
+    <form th:action="@{/run}" method="post" th:object="${parameters}" id="algorithmForm">
+        <input type="hidden" th:field="*{pointsJson}" id="pointsJson">
         <p>
             <label>
                 Taxa de mutação:
@@ -54,5 +71,207 @@
             </span>
         </p>
     </div>
+
+    <script th:inline="javascript">
+        const defaultPoints = /*[[${pointsJson}]]*/ '[]';
+        const canvas = document.getElementById('plane');
+        const ctx = canvas.getContext('2d');
+        const pointsJsonInput = document.getElementById('pointsJson');
+        const selectedPositionEl = document.getElementById('selectedPosition');
+        const selectedPointEl = document.getElementById('selectedPoint');
+        const addPointBtn = document.getElementById('addPointBtn');
+        const removePointBtn = document.getElementById('removePointBtn');
+        const clearPointsBtn = document.getElementById('clearPointsBtn');
+        const form = document.getElementById('algorithmForm');
+
+        const minCoord = 0;
+        const maxCoord = 10;
+        const padding = 40;
+        const plotSize = canvas.width - padding * 2;
+        const scale = plotSize / (maxCoord - minCoord);
+
+        let points = [];
+        let selectedCell = null;
+        let selectedPointIndex = null;
+
+        function loadPoints() {
+            try {
+                const parsed = JSON.parse(defaultPoints || '[]');
+                points = Array.isArray(parsed) ? parsed.map((p, i) => normalizePoint(p, i)) : [];
+            } catch (e) {
+                points = [];
+            }
+            syncPoints();
+        }
+
+        function normalizePoint(p, index) {
+            const x = clamp(Number(p.x));
+            const y = clamp(Number(p.y));
+            const id = index === 0 ? 'CD' : (p.id && /^P\d+$/.test(p.id) ? p.id : 'P' + index);
+            return { id, x, y };
+        }
+
+        function clamp(value) {
+            if (!Number.isFinite(value)) return minCoord;
+            return Math.max(minCoord, Math.min(maxCoord, Math.round(value)));
+        }
+
+        function toCanvas(point) {
+            return {
+                x: padding + (point.x - minCoord) * scale,
+                y: canvas.height - padding - (point.y - minCoord) * scale
+            };
+        }
+
+        function fromCanvas(canvasX, canvasY) {
+            const x = clamp((canvasX - padding) / scale + minCoord);
+            const y = clamp((canvas.height - padding - canvasY) / scale + minCoord);
+            return { x, y };
+        }
+
+        function renamePoints() {
+            points = points.map((p, i) => ({
+                ...p,
+                id: i === 0 ? 'CD' : 'P' + i
+            }));
+        }
+
+        function syncPoints() {
+            renamePoints();
+            pointsJsonInput.value = JSON.stringify(points);
+            updateSelectionLabels();
+            draw();
+        }
+
+        function updateSelectionLabels() {
+            selectedPositionEl.textContent = selectedCell ? `(${selectedCell.x}, ${selectedCell.y})` : 'Nenhuma';
+            if (selectedPointIndex !== null && points[selectedPointIndex]) {
+                const p = points[selectedPointIndex];
+                selectedPointEl.textContent = `${p.id} (${p.x}, ${p.y})`;
+            } else {
+                selectedPointEl.textContent = 'Nenhum';
+            }
+        }
+
+        function drawGrid() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.strokeStyle = '#ccc';
+            ctx.lineWidth = 1;
+
+            for (let i = minCoord; i <= maxCoord; i++) {
+                const pos = padding + i * scale;
+                ctx.beginPath();
+                ctx.moveTo(pos, padding);
+                ctx.lineTo(pos, canvas.height - padding);
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(padding, pos);
+                ctx.lineTo(canvas.width - padding, pos);
+                ctx.stroke();
+            }
+
+            ctx.strokeStyle = '#000';
+            ctx.beginPath();
+            ctx.moveTo(padding, canvas.height - padding);
+            ctx.lineTo(canvas.width - padding, canvas.height - padding);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(padding, padding);
+            ctx.lineTo(padding, canvas.height - padding);
+            ctx.stroke();
+
+            ctx.fillStyle = '#000';
+            ctx.font = '12px Arial';
+            for (let i = minCoord; i <= maxCoord; i++) {
+                const xPos = padding + i * scale;
+                const yPos = canvas.height - padding - i * scale;
+                ctx.fillText(String(i), xPos - 3, canvas.height - padding + 15);
+                ctx.fillText(String(i), padding - 20, yPos + 4);
+            }
+        }
+
+        function draw() {
+            drawGrid();
+
+            if (selectedCell) {
+                const c = toCanvas(selectedCell);
+                ctx.strokeStyle = '#666';
+                ctx.beginPath();
+                ctx.arc(c.x, c.y, 7, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            points.forEach((point, index) => {
+                const c = toCanvas(point);
+                const selected = index === selectedPointIndex;
+                ctx.fillStyle = index === 0 ? '#1d4ed8' : '#16a34a';
+                ctx.beginPath();
+                ctx.arc(c.x, c.y, selected ? 7 : 5, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (selected) {
+                    ctx.strokeStyle = '#dc2626';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.arc(c.x, c.y, 9, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.lineWidth = 1;
+                }
+
+                ctx.fillStyle = '#000';
+                ctx.fillText(point.id, c.x + 8, c.y - 8);
+            });
+        }
+
+        canvas.addEventListener('click', (event) => {
+            const rect = canvas.getBoundingClientRect();
+            const x = event.clientX - rect.left;
+            const y = event.clientY - rect.top;
+            const logical = fromCanvas(x, y);
+            selectedCell = logical;
+
+            const clickedIndex = points.findIndex(p => p.x === logical.x && p.y === logical.y);
+            selectedPointIndex = clickedIndex >= 0 ? clickedIndex : null;
+
+            updateSelectionLabels();
+            draw();
+        });
+
+        addPointBtn.addEventListener('click', () => {
+            if (!selectedCell) {
+                alert('Clique no plano cartesiano para selecionar uma posição primeiro.');
+                return;
+            }
+            const id = points.length === 0 ? 'CD' : 'P' + points.length;
+            points.push({ id, x: selectedCell.x, y: selectedCell.y });
+            selectedPointIndex = points.length - 1;
+            syncPoints();
+        });
+
+        removePointBtn.addEventListener('click', () => {
+            if (selectedPointIndex === null || !points[selectedPointIndex]) {
+                alert('Selecione um ponto no plano para excluir.');
+                return;
+            }
+            points.splice(selectedPointIndex, 1);
+            selectedPointIndex = null;
+            syncPoints();
+        });
+
+        clearPointsBtn.addEventListener('click', () => {
+            points = [];
+            selectedPointIndex = null;
+            selectedCell = null;
+            syncPoints();
+        });
+
+        form.addEventListener('submit', () => {
+            syncPoints();
+        });
+
+        loadPoints();
+    </script>
 </body>
 </html>

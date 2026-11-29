@@ -1,30 +1,33 @@
 package dev.mthsgimenez.geneticalgorithm.service;
 
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import dev.mthsgimenez.geneticalgorithm.core.GeneticAlgorithm;
 import dev.mthsgimenez.geneticalgorithm.core.GeneticAlgorithmResult;
 import dev.mthsgimenez.geneticalgorithm.core.Location;
 import dev.mthsgimenez.geneticalgorithm.core.LogisticsProblem;
 import dev.mthsgimenez.geneticalgorithm.pages.dto.GeneticAlgorithmParameters;
+import dev.mthsgimenez.geneticalgorithm.pages.dto.LocationInput;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
 public class GeneticAlgorithmService {
 
+    private final ObjectMapper objectMapper;
+
+    public GeneticAlgorithmService(ObjectMapper objectMapper) {
+        this.objectMapper = objectMapper;
+    }
+
     public LogisticsOptimizationResult optimize(GeneticAlgorithmParameters parameters) {
         validate(parameters);
 
-        Location depot = new Location("CD", 0.0, 0.0);
-        List<Location> stops = List.of(
-                new Location("P1", 2.0, 3.0),
-                new Location("P2", 5.0, 8.0),
-                new Location("P3", 8.0, 4.0),
-                new Location("P4", 6.0, 1.0),
-                new Location("P5", 1.0, 7.0),
-                new Location("P6", 9.0, 9.0),
-                new Location("P7", 3.0, 5.0)
-        );
+        List<Location> points = parsePoints(parameters.getPointsJson());
+        Location depot = points.get(0);
+        List<Location> stops = points.size() > 1 ? points.subList(1, points.size()) : List.of();
 
         LogisticsProblem problem = new LogisticsProblem(depot, stops);
 
@@ -43,6 +46,44 @@ public class GeneticAlgorithmService {
                 result,
                 result.getBestIndividual().getFullRoute()
         );
+    }
+
+    private List<Location> parsePoints(String pointsJson) {
+        String json = (pointsJson == null || pointsJson.isBlank())
+                ? GeneticAlgorithmParameters.defaultPointsJson()
+                : pointsJson;
+
+        List<LocationInput> inputs;
+        try {
+            inputs = objectMapper.readValue(json, new TypeReference<List<LocationInput>>() {});
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Não foi possível ler os pontos do plano cartesiano.");
+        }
+
+        if (inputs == null || inputs.isEmpty()) {
+            throw new IllegalArgumentException("Adicione pelo menos o CD no plano cartesiano.");
+        }
+
+        List<Location> points = new ArrayList<>();
+        for (int i = 0; i < inputs.size(); i++) {
+            LocationInput input = inputs.get(i);
+            if (input == null || input.getX() == null || input.getY() == null
+                    || !Double.isFinite(input.getX()) || !Double.isFinite(input.getY())) {
+                throw new IllegalArgumentException("Todos os pontos devem ter coordenadas X e Y válidas.");
+            }
+
+            String id = (input.getId() == null || input.getId().isBlank())
+                    ? (i == 0 ? "CD" : "P" + i)
+                    : input.getId().trim();
+
+            if (i == 0) {
+                id = "CD";
+            }
+
+            points.add(new Location(id, input.getX(), input.getY()));
+        }
+
+        return points;
     }
 
     private void validate(GeneticAlgorithmParameters parameters) {

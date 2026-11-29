@@ -22,7 +22,9 @@ class IndexPage {
 
     @GetMapping("")
     public String getIndex(Model model) {
-        model.addAttribute("parameters", GeneticAlgorithmParameters.defaults());
+        GeneticAlgorithmParameters parameters = GeneticAlgorithmParameters.defaults();
+        model.addAttribute("parameters", parameters);
+        model.addAttribute("pointsJson", parameters.getPointsJson());
         return "index";
     }
 
@@ -30,7 +32,11 @@ class IndexPage {
     public String run(@ModelAttribute GeneticAlgorithmParameters parameters,
                       BindingResult bindingResult,
                       Model model) {
+        if (parameters.getPointsJson() == null || parameters.getPointsJson().isBlank()) {
+            parameters.setPointsJson(GeneticAlgorithmParameters.defaultPointsJson());
+        }
         model.addAttribute("parameters", parameters);
+        model.addAttribute("pointsJson", parameters.getPointsJson());
 
         if (bindingResult.hasErrors()) {
             model.addAttribute("error", "Revise os valores informados no formulário.");
