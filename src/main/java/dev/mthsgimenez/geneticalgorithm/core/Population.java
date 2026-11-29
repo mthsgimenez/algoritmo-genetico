@@ -1,17 +1,15 @@
 package dev.mthsgimenez.geneticalgorithm.core;
 
 import lombok.Getter;
-import lombok.Setter;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
 @Getter
-@Setter
 public class Population {
 
-    private List<Individual> individuals;
+    private final List<Individual> individuals;
 
     public Population() {
         this.individuals = new ArrayList<>();
@@ -22,9 +20,23 @@ public class Population {
     }
 
     public Individual getBestIndividual() {
-        return individuals.stream().max(
-                Comparator.comparingDouble(Individual::getFitness)
-        ).orElseThrow();
+        return individuals.stream()
+                .max(Comparator.comparingDouble(Individual::getFitness))
+                .orElseThrow(() -> new IllegalStateException("Population is empty"));
+    }
+
+    public double getAverageDistance() {
+        return individuals.stream()
+                .mapToDouble(Individual::calculateDistance)
+                .average()
+                .orElse(0.0);
+    }
+
+    public double getAverageFitness() {
+        return individuals.stream()
+                .mapToDouble(Individual::getFitness)
+                .average()
+                .orElse(0.0);
     }
 
     public int size() {

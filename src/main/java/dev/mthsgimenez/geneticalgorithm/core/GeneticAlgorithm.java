@@ -7,35 +7,37 @@ import java.util.Random;
 
 public class GeneticAlgorithm {
 
-    private final Random random = new Random();
+    private final Random random;
 
-    private Individual generateRandomIndividual(List<DeliveryPoint> points, Random random) {
-        List<DeliveryPoint> route = new ArrayList<>(points);
-
-        Collections.shuffle(route, random);
-
-        return new Individual(route);
+    public GeneticAlgorithm() {
+        this(new Random());
     }
 
-    private Population generatePopulation(List<DeliveryPoint> points, int populationSize, Random random) {
+    public GeneticAlgorithm(Random random) {
+        this.random = random;
+    }
+
+    private Individual generateRandomIndividual(LogisticsProblem problem) {
+        List<Location> stops = problem.stopsAsMutableList();
+        Collections.shuffle(stops, random);
+        return new Individual(problem.depot(), stops);
+    }
+
+    private Population generatePopulation(LogisticsProblem problem, int populationSize) {
         Population population = new Population();
-
         for (int i = 0; i < populationSize; i++) {
-            Individual individual = generateRandomIndividual(points, random);
-            population.addIndividual(individual);
+            population.addIndividual(generateRandomIndividual(problem));
         }
-
         return population;
     }
 
-    private Individual tournamentSelection(Population population, int tournamentSize, Random random) {
+    private Individual tournamentSelection(Population population, int tournamentSize) {
         Individual best = null;
+        int boundedTournamentSize = Math.max(1, Math.min(tournamentSize, population.size()));
 
-        for (int i = 0; i < tournamentSize; i++) {
+        for (int i = 0; i < boundedTournamentSize; i++) {
             int index = random.nextInt(population.size());
-
             Individual candidate = population.getIndividuals().get(index);
-
             if (best == null || candidate.getFitness() > best.getFitness()) {
                 best = candidate;
             }
@@ -44,11 +46,14 @@ public class GeneticAlgorithm {
         return best;
     }
 
-    private Individual crossoverOX(Individual parent1, Individual parent2, Random random) {
-        List<DeliveryPoint> p1 = parent1.getRoute();
-        List<DeliveryPoint> p2 = parent2.getRoute();
-
+    private Individual crossoverOX(Individual parent1, Individual parent2) {
+        List<Location> p1 = new ArrayList<>(parent1.getStops());
+        List<Location> p2 = new ArrayList<>(parent2.getStops());
         int size = p1.size();
+
+        if (size < 2) {
+            return parent1.copy();
+        }
 
         int start = random.nextInt(size);
         int end = random.nextInt(size);
@@ -59,73 +64,101 @@ public class GeneticAlgorithm {
             end = temp;
         }
 
-        List<DeliveryPoint> child = new ArrayList<>(Collections.nCopies(size, null));
+        List<Location> childStops = new ArrayList<>(Collections.nCopies(size, null));
 
         for (int i = start; i <= end; i++) {
-            child.set(i, p1.get(i));
+            childStops.set(i, p1.get(i));
         }
 
         int position = (end + 1) % size;
 
         for (int i = 0; i < size; i++) {
-            DeliveryPoint gene = p2.get((end + 1 + i) % size);
-
-            if (!child.contains(gene)) {
-                child.set(position, gene);
+            Location gene = p2.get((end + 1 + i) % size);
+            if (!childStops.contains(gene)) {
+                childStops.set(position, gene);
                 position = (position + 1) % size;
             }
         }
 
-        return new Individual(child);
+        return new Individual(parent1.getDepot(), childStops);
     }
 
-    private void mutate(Individual individual, Random random, Double mutationRate) {
-        if (random.nextDouble() < mutationRate) {
-            List<DeliveryPoint> route = individual.getRoute();
+    private void mutate(Individual individual, double mutationRate) {
+        List<Location> stops = individual.mutableStops();
+        if (stops.size() < 2 || random.nextDouble() >= mutationRate) {
+            return;
+        }
 
-            int i = random.nextInt(route.size());
-            int j = random.nextInt(route.size());
+        int i = random.nextInt(stops.size());
+        int j = random.nextInt(stops.size());
 
-            int start = Math.min(i, j);
-            int end = Math.max(i, j);
+        int start = Math.min(i, j);
+        int end = Math.max(i, j);
 
-            while (start < end) {
-                Collections.swap(route, start, end);
-
-                start++;
-                end--;
-            }
+        while (start < end) {
+            Collections.swap(stops, start, end);
+            start++;
+            end--;
         }
     }
 
-    public Individual run(Double mutationRate, Integer generations, Integer populationSIze, List<DeliveryPoint> points, Integer tournamentSize) {
-        Population population = generatePopulation(points, populationSIze, random);
-        Individual bestOfAll = null;
+    public GeneticAlgorithmResult run(double mutationRate, int generations, int populationSize, LogisticsProblem problem, int tournamentSize) {
+        validateInputs(mutationRate, generations, populationSize, problem, tournamentSize);
 
-        for (int generation = 0; generation < generations; generation++) {
+        Population population = generatePopulation(problem, populationSize);
+        Individual bestOfAll = population.getBestIndividual().copy();
+
+        int completedGenerations = Math.max(generations, 0);
+        for (int generation = 0; generation < completedGenerations; generation++) {
             Individual best = population.getBestIndividual();
-
-            if (bestOfAll == null || best.getFitness() > bestOfAll.getFitness()) {
-                bestOfAll = best;
+            if (best.getFitness() > bestOfAll.getFitness()) {
+                bestOfAll = best.copy();
             }
 
             Population newPopulation = new Population();
-            newPopulation.addIndividual(new Individual(best.getRoute()));
+            newPopulation.addIndividual(best.copy());
 
-            while (newPopulation.size() < populationSIze) {
-                Individual p1 = tournamentSelection(population, tournamentSize, random);
-                Individual p2 = tournamentSelection(population, tournamentSize, random);
-
-                Individual child = crossoverOX(p1, p2, random);
-
-                mutate(child, random, mutationRate);
-
+            while (newPopulation.size() < populationSize) {
+                Individual p1 = tournamentSelection(population, tournamentSize);
+                Individual p2 = tournamentSelection(population, tournamentSize);
+                Individual child = crossoverOX(p1, p2);
+                mutate(child, mutationRate);
                 newPopulation.addIndividual(child);
             }
 
             population = newPopulation;
         }
 
-        return bestOfAll;
+        Individual finalBest = population.getBestIndividual();
+        if (finalBest.getFitness() > bestOfAll.getFitness()) {
+            bestOfAll = finalBest.copy();
+        }
+
+        return new GeneticAlgorithmResult(
+                bestOfAll,
+                bestOfAll.calculateDistance(),
+                population.getAverageDistance(),
+                population.getAverageFitness(),
+                completedGenerations,
+                populationSize
+        );
+    }
+
+    private void validateInputs(double mutationRate, int generations, int populationSize, LogisticsProblem problem, int tournamentSize) {
+        if (problem == null) {
+            throw new IllegalArgumentException("problem must not be null");
+        }
+        if (mutationRate < 0.0 || mutationRate > 1.0) {
+            throw new IllegalArgumentException("mutationRate must be between 0 and 1");
+        }
+        if (generations < 0) {
+            throw new IllegalArgumentException("generations must be >= 0");
+        }
+        if (populationSize <= 0) {
+            throw new IllegalArgumentException("populationSize must be > 0");
+        }
+        if (tournamentSize <= 0) {
+            throw new IllegalArgumentException("tournamentSize must be > 0");
+        }
     }
 }

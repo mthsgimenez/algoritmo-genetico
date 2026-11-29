@@ -1,40 +1,65 @@
 package dev.mthsgimenez.geneticalgorithm.core;
 
 import lombok.Getter;
-import lombok.Setter;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 @Getter
-@Setter
 public class Individual {
 
-    private List<DeliveryPoint> route;
+    private final Location depot;
+    private final List<Location> stops;
 
-    public Individual(List<DeliveryPoint> route) {
-        this.route = new ArrayList<>(route);
+    public Individual(Location depot, List<Location> stops) {
+        if (depot == null) {
+            throw new IllegalArgumentException("depot must not be null");
+        }
+        this.depot = depot;
+        this.stops = new ArrayList<>(stops == null ? List.of() : stops);
     }
 
-    public Double calculateDistance() {
-        double total = 0;
-
-        for (int i = 0; i < route.size(); i++) {
-            DeliveryPoint current = route.get(i);
-
-            DeliveryPoint next = route.get((i + 1) % route.size());
-
-            total += current.distanceTo(next);
+    public double calculateDistance() {
+        if (stops.isEmpty()) {
+            return 0.0;
         }
 
+        double total = depot.distanceTo(stops.getFirst());
+
+        for (int i = 0; i < stops.size() - 1; i++) {
+            total += stops.get(i).distanceTo(stops.get(i + 1));
+        }
+
+        total += stops.getLast().distanceTo(depot);
         return total;
     }
 
-    public Double getFitness() {
-        return 1.0 / calculateDistance();
+    public double getFitness() {
+        double distance = calculateDistance();
+        if (distance == 0.0) {
+            return Double.POSITIVE_INFINITY;
+        }
+        return 1.0 / distance;
+    }
+
+    public List<Location> getFullRoute() {
+        List<Location> fullRoute = new ArrayList<>(stops.size() + 2);
+        fullRoute.add(depot);
+        fullRoute.addAll(stops);
+        fullRoute.add(depot);
+        return fullRoute;
     }
 
     public Individual copy() {
-        return new Individual(route);
+        return new Individual(depot, new ArrayList<>(stops));
+    }
+
+    public List<Location> getStops() {
+        return Collections.unmodifiableList(stops);
+    }
+
+    List<Location> mutableStops() {
+        return stops;
     }
 }
