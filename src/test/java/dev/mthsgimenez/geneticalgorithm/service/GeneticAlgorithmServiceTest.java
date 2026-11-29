@@ -4,6 +4,8 @@ import tools.jackson.databind.ObjectMapper;
 import dev.mthsgimenez.geneticalgorithm.pages.dto.GeneticAlgorithmParameters;
 import org.junit.jupiter.api.Test;
 
+import java.util.Random;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class GeneticAlgorithmServiceTest {
@@ -83,5 +85,27 @@ class GeneticAlgorithmServiceTest {
         );
 
         assertEquals("Tamanho do torneio não pode ser maior que a população.", exception.getMessage());
+    }
+
+    @Test
+    void toSnapshotsJsonSerializesGenerationAndIndividuals() {
+        GeneticAlgorithmParameters parameters = GeneticAlgorithmParameters.defaults();
+        parameters.setGenerations(2);
+        parameters.setPopulationSize(10);
+        parameters.setPointsJson("[{\"id\":\"CD\",\"x\":0,\"y\":0},{\"id\":\"P1\",\"x\":1,\"y\":0},{\"id\":\"P2\",\"x\":2,\"y\":0}]");
+
+        // use deterministic algorithm through service by creating snapshots from result
+        GeneticAlgorithmService deterministicService = new GeneticAlgorithmService(new ObjectMapper());
+        LogisticsOptimizationResult solution = deterministicService.optimize(parameters);
+
+        String json = deterministicService.toSnapshotsJson(solution.algorithmResult().getGenerationSnapshots());
+
+        assertTrue(json.contains("\"generation\""));
+        assertTrue(json.contains("\"best\""));
+        assertTrue(json.contains("\"average\""));
+        assertTrue(json.contains("\"worst\""));
+        assertTrue(json.contains("\"distance\""));
+        assertTrue(json.contains("\"fitness\""));
+        assertTrue(json.contains("\"route\""));
     }
 }

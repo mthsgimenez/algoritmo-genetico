@@ -131,6 +131,103 @@
             color: var(--muted);
             background: #fafbfd;
         }
+        .route-viewer {
+            display: grid;
+            grid-template-columns: auto minmax(0, 1fr) auto;
+            gap: 8px;
+            align-items: center;
+        }
+        .route-viewer button {
+            min-width: 44px;
+            height: 44px;
+            font-size: 1.1rem;
+        }
+        .controls { margin-bottom: 12px; }
+        .controls select { padding: 8px; font: inherit; width: 100%; max-width: 220px; }
+        .metric {
+            margin-top: 14px;
+            padding: 12px;
+            border: 1px solid #e5eaf0;
+            border-radius: 8px;
+            background: #fbfcfe;
+        }
+        .metric-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            gap: 8px;
+        }
+        .metric-title { font-weight: 700; }
+        .metric-subtitle { font-size: 0.85rem; color: var(--muted); }
+        .metric-track-wrap {
+            padding: 8px 4px 0;
+        }
+        .metric-track {
+            position: relative;
+            height: 86px;
+            margin: 0 18px;
+        }
+        .metric-track::before {
+            content: "";
+            position: absolute;
+            left: 0;
+            right: 0;
+            top: 24px;
+            height: 2px;
+            background: #9aa4b2;
+            border-radius: 999px;
+        }
+        .metric-marker {
+            position: absolute;
+            top: 24px;
+            transform: translate(-50%, -50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-width: 72px;
+        }
+        .metric-marker .metric-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            border: 2px solid #fff;
+            background: #4b5563;
+            box-shadow: 0 0 0 1px #9aa4b2;
+        }
+        .metric-marker-label {
+            position: absolute;
+            top: 14px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            white-space: nowrap;
+            padding: 0 2px;
+            background: #fbfcfe;
+        }
+        .metric-tag {
+            font-size: 0.75rem;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: .03em;
+        }
+        .metric-value {
+            font-size: 0.9rem;
+            font-weight: 700;
+        }
+        .metric-scale {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.78rem;
+            color: var(--muted);
+            margin: 18px 18px 0;
+        }
+        @media (max-width: 640px) {
+            .metric-track { margin: 0 10px; height: 54px; }
+            .metric-scale { margin: 22px 10px 0; }
+            .metric-marker { min-width: 56px; }
+            .metric-value { font-size: 0.82rem; }
+        }
         @media (max-width: 980px) {
             .layout { grid-template-columns: 1fr; }
         }
@@ -215,44 +312,127 @@
                 <div th:if="${solution != null}">
                     <div class="section">
                         <h3>Visualização da rota</h3>
+                        <div class="controls">
+                            <label>
+                                Geração
+                                <select id="generationSelect"></select>
+                            </label>
+                        </div>
                         <p class="muted">Rota exibida: <strong id="routeLabel">Melhor rota</strong></p>
-                        <canvas id="resultPlane" width="500" height="500"></canvas>
+                        <div class="route-viewer">
+                            <button type="button" id="prevIndividualBtn" aria-label="Indivíduo anterior">&#9664;</button>
+                            <canvas id="resultPlane" width="500" height="500"></canvas>
+                            <button type="button" id="nextIndividualBtn" aria-label="Próximo indivíduo">&#9654;</button>
+                        </div>
                     </div>
 
                     <div class="section">
-                        <h3>Resumo</h3>
+                        <h3>Rota exibida</h3>
+                        <p class="route-text" id="displayRouteText"></p>
+                    </div>
+
+                    <div class="section">
+                        <h3>Dados da geração exibida</h3>
                         <div class="summary">
                             <div class="summary-row">
-                                <span class="summary-label">Melhor distância</span>
-                                <strong th:text="${#numbers.formatDecimal(solution.bestDistance, 1, 4)}"></strong>
+                                <span class="summary-label">Geração</span>
+                                <strong id="displayGeneration">-</strong>
                             </div>
-                            <div class="summary-row">
-                                <span class="summary-label">Distância média</span>
-                                <strong th:text="${#numbers.formatDecimal(solution.averageDistance, 1, 4)}"></strong>
+                        </div>
+
+                        <div class="metric">
+                            <div class="metric-header">
+                                <span class="metric-title">Distância</span>
+                                <span class="metric-subtitle">Pior para melhor</span>
                             </div>
-                            <div class="summary-row">
-                                <span class="summary-label">Fitness médio</span>
-                                <strong th:text="${#numbers.formatDecimal(solution.averageFitness, 1, 6)}"></strong>
+                            <div class="metric-track-wrap">
+                                <div class="metric-track" id="distanceTrack">
+                                    <div class="metric-marker worst" id="distanceWorstMarker">
+                                        <span class="metric-dot"></span>
+                                        <div class="metric-marker-label">
+                                            <span class="metric-tag">Pior</span>
+                                            <span class="metric-value" id="displayWorstDistance">-</span>
+                                        </div>
+                                    </div>
+                                    <div class="metric-marker average" id="distanceAverageMarker">
+                                        <span class="metric-dot"></span>
+                                        <div class="metric-marker-label">
+                                            <span class="metric-tag">Média</span>
+                                            <span class="metric-value" id="displayAverageDistance">-</span>
+                                        </div>
+                                    </div>
+                                    <div class="metric-marker best" id="distanceBestMarker">
+                                        <span class="metric-dot"></span>
+                                        <div class="metric-marker-label">
+                                            <span class="metric-tag">Melhor</span>
+                                            <span class="metric-value" id="displayBestDistance">-</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="metric-scale">
+                                    <span>Pior</span>
+                                    <span>Melhor</span>
+                                </div>
                             </div>
-                            <div class="summary-row">
-                                <span class="summary-label">Gerações</span>
-                                <strong th:text="${solution.generations}"></strong>
+                        </div>
+
+                        <div class="metric">
+                            <div class="metric-header">
+                                <span class="metric-title">Fitness</span>
+                                <span class="metric-subtitle">Pior para melhor</span>
                             </div>
-                            <div class="summary-row">
-                                <span class="summary-label">População</span>
-                                <strong th:text="${solution.populationSize}"></strong>
+                            <div class="metric-track-wrap">
+                                <div class="metric-track" id="fitnessTrack">
+                                    <div class="metric-marker worst" id="fitnessWorstMarker">
+                                        <span class="metric-dot"></span>
+                                        <div class="metric-marker-label">
+                                            <span class="metric-tag">Pior</span>
+                                            <span class="metric-value" id="displayWorstFitness">-</span>
+                                        </div>
+                                    </div>
+                                    <div class="metric-marker average" id="fitnessAverageMarker">
+                                        <span class="metric-dot"></span>
+                                        <div class="metric-marker-label">
+                                            <span class="metric-tag">Média</span>
+                                            <span class="metric-value" id="displayAverageFitness">-</span>
+                                        </div>
+                                    </div>
+                                    <div class="metric-marker best" id="fitnessBestMarker">
+                                        <span class="metric-dot"></span>
+                                        <div class="metric-marker-label">
+                                            <span class="metric-tag">Melhor</span>
+                                            <span class="metric-value" id="displayBestFitness">-</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="metric-scale">
+                                    <span>Pior</span>
+                                    <span>Melhor</span>
+                                </div>
                             </div>
                         </div>
                     </div>
 
                     <div class="section">
-                        <h3>Melhor rota</h3>
-                        <p class="route-text">
-                            <span th:each="location, iter : ${solution.fullRoute}">
-                                <span th:text="${location.id}"></span>
-                                <span th:if="${!iter.last}"> -&gt; </span>
-                            </span>
-                        </p>
+                        <h3>Parâmetros utilizados</h3>
+                        <div class="summary">
+                            <div class="summary-row">
+                                <span class="summary-label">Taxa de mutação</span>
+                                <strong th:text="${solution.parameters.mutationRate}"></strong>
+                            </div>
+                            <div class="summary-row">
+                                <span class="summary-label">Gerações</span>
+                                <strong th:text="${solution.parameters.generations}"></strong>
+                            </div>
+                            <div class="summary-row">
+                                <span class="summary-label">Tamanho da população</span>
+                                <strong th:text="${solution.parameters.populationSize}"></strong>
+                            </div>
+                            <div class="summary-row">
+                                <span class="summary-label">Tamanho do torneio</span>
+                                <strong th:text="${solution.parameters.tournamentSize}"></strong>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -266,6 +446,7 @@
     <script th:inline="javascript">
         const defaultPoints = /*[[${pointsJson}]]*/ '[]';
         const routeJson = /*[[${routeJson}]]*/ null;
+        const snapshotsJson = /*[[${snapshotsJson}]]*/ null;
 
         const minCoord = 0;
         const maxCoord = 10;
@@ -501,18 +682,105 @@
             }
 
             const resultPoints = parseJsonArray(defaultPoints).map((p, i) => normalizePoint(p, i));
-            const initialRoute = parseJsonArray(routeJson, resultPoints).map((p, i) => ({
-                id: p.id || (i === 0 ? 'CD' : 'P' + i),
-                x: clamp(Number(p.x)),
-                y: clamp(Number(p.y))
-            }));
+            const snapshots = parseJsonArray(snapshotsJson, []);
+            const individualKeys = ['best', 'average', 'worst'];
+            let currentGenerationIndex = snapshots.length > 0 ? snapshots.length - 1 : 0;
+            let currentIndividualKey = 'best';
 
-            let currentRoute = initialRoute;
+            const generationSelect = document.getElementById('generationSelect');
+            const prevIndividualBtn = document.getElementById('prevIndividualBtn');
+            const nextIndividualBtn = document.getElementById('nextIndividualBtn');
+
+            function formatNumber(value, digits) {
+                return Number(value).toLocaleString('pt-BR', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+            }
+
+            function routeToText(route) {
+                return (route || []).map(p => p.id).join(' -> ');
+            }
+
+            function getCurrentSnapshot() {
+                return snapshots[currentGenerationIndex] || null;
+            }
+
+            function getCurrentIndividual() {
+                const snapshot = getCurrentSnapshot();
+                return snapshot ? snapshot[currentIndividualKey] : null;
+            }
+
+            function setMarker(markerId, value, worst, best, labelOffset = 0) {
+                const marker = document.getElementById(markerId);
+                if (!marker) return;
+                let percent = 50;
+                const range = best - worst;
+                if (Number.isFinite(range) && Math.abs(range) > 1e-9) {
+                    percent = ((value - worst) / range) * 100;
+                }
+                percent = Math.max(0, Math.min(100, percent));
+                marker.style.left = percent + '%';
+
+                const label = marker.querySelector('.metric-marker-label');
+                if (label) {
+                    label.style.top = (14 + labelOffset) + 'px';
+                }
+            }
+
+            function updateMetricTrack(prefix, worstValue, averageValue, bestValue, digits) {
+                document.getElementById('displayWorst' + prefix).textContent = formatNumber(worstValue, digits);
+                document.getElementById('displayAverage' + prefix).textContent = formatNumber(averageValue, digits);
+                document.getElementById('displayBest' + prefix).textContent = formatNumber(bestValue, digits);
+
+                const trackPrefix = prefix === 'Distance' ? 'distance' : 'fitness';
+                const markers = [
+                    { id: trackPrefix + 'WorstMarker', value: worstValue },
+                    { id: trackPrefix + 'AverageMarker', value: averageValue },
+                    { id: trackPrefix + 'BestMarker', value: bestValue }
+                ];
+
+                const range = Math.abs(bestValue - worstValue);
+                const threshold = range > 1e-9 ? range * 0.08 : 1;
+                const offsets = [0, 0, 0];
+
+                for (let i = 0; i < markers.length; i++) {
+                    for (let j = 0; j < i; j++) {
+                        if (Math.abs(markers[i].value - markers[j].value) <= threshold) {
+                            offsets[i] = Math.max(offsets[i], offsets[j] + 34);
+                        }
+                    }
+                }
+
+                markers.forEach((marker, index) => {
+                    setMarker(marker.id, marker.value, worstValue, bestValue, offsets[index]);
+                });
+            }
+
+            function updateGenerationSummary(snapshot) {
+                if (!snapshot) return;
+                document.getElementById('displayGeneration').textContent = snapshot.generation;
+
+                updateMetricTrack(
+                    'Distance',
+                    snapshot.worst.distance,
+                    snapshot.average.distance,
+                    snapshot.best.distance,
+                    4
+                );
+                updateMetricTrack(
+                    'Fitness',
+                    snapshot.worst.fitness,
+                    snapshot.average.fitness,
+                    snapshot.best.fitness,
+                    6
+                );
+            }
 
             function setDisplayedRoute(route, label = 'Rota selecionada') {
-                currentRoute = Array.isArray(route) ? route : [];
+                const currentRoute = Array.isArray(route) ? route : [];
                 const labelEl = document.getElementById('routeLabel');
                 if (labelEl) labelEl.textContent = label;
+                const routeTextEl = document.getElementById('displayRouteText');
+                if (routeTextEl) routeTextEl.textContent = routeToText(currentRoute);
+
                 const uniquePoints = [];
                 const seen = new Set();
                 currentRoute.forEach((p, i) => {
@@ -525,8 +793,57 @@
                 resultPlane.render({ points: resultPoints.length ? resultPoints : uniquePoints, route: currentRoute });
             }
 
-            window.setDisplayedRoute = setDisplayedRoute;
-            setDisplayedRoute(currentRoute, 'Melhor rota');
+            function setDisplayedSnapshot(generationIndex, individualKey = 'best') {
+                if (snapshots.length === 0) return;
+                currentGenerationIndex = Math.max(0, Math.min(generationIndex, snapshots.length - 1));
+                currentIndividualKey = individualKeys.includes(individualKey) ? individualKey : 'best';
+
+                const snapshot = getCurrentSnapshot();
+                const individual = getCurrentIndividual();
+                if (!snapshot || !individual) return;
+
+                if (generationSelect) generationSelect.value = String(currentGenerationIndex);
+                updateGenerationSummary(snapshot);
+                setDisplayedRoute(individual.route, `Geração ${snapshot.generation} - ${individual.label}`);
+            }
+
+            function changeIndividual(direction) {
+                const currentIndex = individualKeys.indexOf(currentIndividualKey);
+                const nextIndex = (currentIndex + direction + individualKeys.length) % individualKeys.length;
+                setDisplayedSnapshot(currentGenerationIndex, individualKeys[nextIndex]);
+            }
+
+            if (snapshots.length > 0) {
+                snapshots.forEach((snapshot, index) => {
+                    const option = document.createElement('option');
+                    option.value = String(index);
+                    option.textContent = `Geração ${snapshot.generation}`;
+                    generationSelect.appendChild(option);
+                });
+
+                generationSelect.addEventListener('change', (event) => {
+                    setDisplayedSnapshot(Number(event.target.value), 'best');
+                });
+                prevIndividualBtn.addEventListener('click', () => changeIndividual(-1));
+                nextIndividualBtn.addEventListener('click', () => changeIndividual(1));
+
+                window.setDisplayedRoute = setDisplayedRoute;
+                window.setDisplayedSnapshot = setDisplayedSnapshot;
+                window.setDisplayedIndividual = (key) => setDisplayedSnapshot(currentGenerationIndex, key);
+
+                setDisplayedSnapshot(currentGenerationIndex, 'best');
+            } else {
+                const fallbackRoute = parseJsonArray(routeJson, resultPoints).map((p, i) => ({
+                    id: p.id || (i === 0 ? 'CD' : 'P' + i),
+                    x: clamp(Number(p.x)),
+                    y: clamp(Number(p.y))
+                }));
+                if (generationSelect) generationSelect.style.display = 'none';
+                if (prevIndividualBtn) prevIndividualBtn.style.display = 'none';
+                if (nextIndividualBtn) nextIndividualBtn.style.display = 'none';
+                window.setDisplayedRoute = setDisplayedRoute;
+                setDisplayedRoute(fallbackRoute, 'Melhor rota');
+            }
         }
     </script>
 </body>

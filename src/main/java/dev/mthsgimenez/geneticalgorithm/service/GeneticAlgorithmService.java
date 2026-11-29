@@ -2,8 +2,10 @@ package dev.mthsgimenez.geneticalgorithm.service;
 
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
+import dev.mthsgimenez.geneticalgorithm.core.GenerationSnapshot;
 import dev.mthsgimenez.geneticalgorithm.core.GeneticAlgorithm;
 import dev.mthsgimenez.geneticalgorithm.core.GeneticAlgorithmResult;
+import dev.mthsgimenez.geneticalgorithm.core.Individual;
 import dev.mthsgimenez.geneticalgorithm.core.Location;
 import dev.mthsgimenez.geneticalgorithm.core.LogisticsProblem;
 import dev.mthsgimenez.geneticalgorithm.pages.dto.GeneticAlgorithmParameters;
@@ -28,6 +30,30 @@ public class GeneticAlgorithmService {
                 .toList();
         return objectMapper.writeValueAsString(inputs);
     }
+
+    public String toSnapshotsJson(List<GenerationSnapshot> snapshots) {
+        List<GenerationSnapshotView> views = snapshots == null ? List.of() : snapshots.stream()
+                .map(snapshot -> new GenerationSnapshotView(
+                        snapshot.getGeneration(),
+                        toIndividualView("Melhor", snapshot.getBestIndividual()),
+                        toIndividualView("Médio", snapshot.getAverageIndividual()),
+                        toIndividualView("Pior", snapshot.getWorstIndividual())
+                ))
+                .toList();
+        return objectMapper.writeValueAsString(views);
+    }
+
+    private IndividualView toIndividualView(String label, Individual individual) {
+        List<LocationInput> route = individual == null ? List.of() : individual.getFullRoute().stream()
+                .map(location -> new LocationInput(location.getId(), location.getX(), location.getY()))
+                .toList();
+        double distance = individual == null ? 0.0 : individual.calculateDistance();
+        double fitness = individual == null ? 0.0 : individual.getFitness();
+        return new IndividualView(label, distance, fitness, route);
+    }
+
+    private record GenerationSnapshotView(int generation, IndividualView best, IndividualView average, IndividualView worst) {}
+    private record IndividualView(String label, double distance, double fitness, List<LocationInput> route) {}
 
     public LogisticsOptimizationResult optimize(GeneticAlgorithmParameters parameters) {
         validate(parameters);

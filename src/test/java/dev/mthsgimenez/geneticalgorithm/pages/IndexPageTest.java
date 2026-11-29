@@ -45,6 +45,7 @@ class IndexPageTest {
         LogisticsOptimizationResult solution = buildSolution(parameters);
         when(service.optimize(parameters)).thenReturn(solution);
         when(service.toRouteJson(solution.fullRoute())).thenReturn("[{\"id\":\"CD\",\"x\":0.0,\"y\":0.0}]");
+        when(service.toSnapshotsJson(solution.algorithmResult().getGenerationSnapshots())).thenReturn("[]");
 
         ExtendedModelMap model = new ExtendedModelMap();
         BindingResult bindingResult = new BeanPropertyBindingResult(parameters, "parameters");
@@ -56,8 +57,10 @@ class IndexPageTest {
         assertNull(model.get("error"));
         assertEquals(parameters.getPointsJson(), model.get("pointsJson"));
         assertNotNull(model.get("routeJson"));
+        assertEquals("[]", model.get("snapshotsJson"));
         verify(service).optimize(parameters);
         verify(service).toRouteJson(solution.fullRoute());
+        verify(service).toSnapshotsJson(solution.algorithmResult().getGenerationSnapshots());
     }
 
     @Test

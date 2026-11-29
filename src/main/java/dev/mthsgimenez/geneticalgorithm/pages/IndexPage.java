@@ -47,6 +47,7 @@ class IndexPage {
             var solution = geneticAlgorithmService.optimize(parameters);
             model.addAttribute("solution", solution);
             model.addAttribute("routeJson", geneticAlgorithmService.toRouteJson(solution.fullRoute()));
+            model.addAttribute("snapshotsJson", geneticAlgorithmService.toSnapshotsJson(solution.algorithmResult().getGenerationSnapshots()));
         } catch (IllegalArgumentException exception) {
             model.addAttribute("error", exception.getMessage());
         }
